@@ -1,134 +1,246 @@
+
 import {
-	Editor,
-	MarkdownView,
-	MarkdownFileInfo,
-	Modal,
-	Notice,
-	Plugin,
-} from 'obsidian';
+    Editor,
+    Notice,
+    Plugin
+} from "obsidian";
+
 import {
-	DEFAULT_SETTINGS,
-	MyPluginSettings,
-	SampleSettingTab,
-} from './settings';
+    DEFAULT_SETTINGS,
+    MyPluginSettings,
+    SampleSettingTab
+} from "./settings";
 
-// Remember to rename these classes and interfaces!
+import { FormulaStorage } from "./core/FormulaStorage";
+import { FormulaManager } from "./core/FormulaManager";
+import { PresetManager } from "./core/PresetManager";
 
-/**
- * The plugin's entry point. Obsidian creates one instance of this class
- * when the plugin is enabled and calls {@link MyPlugin.onload}.
- */
-export default class MyPlugin extends Plugin {
-	/** The current settings, loaded in {@link MyPlugin.onload}. */
-	settings!: MyPluginSettings;
+import {
+    BasaltData,
+    DEFAULT_BASALT_DATA
+} from "./models/BasaltData";
 
-	/**
-	 * Called when the plugin is enabled. Register commands, views and
-	 * event handlers here, so Obsidian can remove them when the plugin
-	 * is disabled.
-	 */
-	async onload() {
-		await this.loadSettings();
+import { FormulaLibraryModal } from "./ui/FormulaLibraryModal";
+import { PresetLibraryModal } from "./ui/PresetLibraryModal";
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (_evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
-		});
+export default class BasaltPlugin extends Plugin {
+    settings!: MyPluginSettings;
 
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
+    storage!: FormulaStorage;
+    manager!: FormulaManager;
+    presetManager!: PresetManager;
 
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			},
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (
-				editor: Editor,
-				_ctx: MarkdownView | MarkdownFileInfo,
-			) => {
-				editor.replaceSelection('Sample editor command');
-			},
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView =
-					this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
+    private basaltData: BasaltData = structuredClone(
+        DEFAULT_BASALT_DATA
+    );
 
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			},
-		});
+    // ==========================================
+    // INITIALIZATION
+    // ==========================================
 
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
+    async onload(): Promise<void> {
+        await this.loadSettings();
 
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(activeDocument, 'click', (_evt: MouseEvent) => {
-			new Notice('Click');
-		});
+        // Initialize formula storage.
+        this.storage = new FormulaStorage(
+            async () => this.basaltData,
+            async (data: BasaltData) => {
+                this.basaltData = data;
+                await this.persistData();
+            }
+        );
 
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(
-			window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000),
-		);
-	}
+        await this.storage.load();
 
-	/**
-	 * Called when the plugin is disabled. Anything registered with the
-	 * `register*` helpers is cleaned up automatically.
-	 */
-	onunload() {}
+        // Initialize formula manager.
+        this.manager = new FormulaManager(this.storage);
 
-	/**
-	 * Loads the saved settings, filling in a default for every value that
-	 * has not been saved yet.
-	 */
-	async loadSettings() {
-		this.settings = Object.assign(
-			{},
-			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<MyPluginSettings>,
-		);
-	}
+        // Initialize preset manager.
+        this.presetManager = new PresetManager(this.manager);
 
-	/** Saves the current settings to the plugin's `data.json`. */
-	async saveSettings() {
-		await this.saveData(this.settings);
-	}
-}
+        // ======================================
+        // RIBBON ICON
+        // ======================================
 
-/** A modal that shows a short message, opened by the sample commands. */
-class SampleModal extends Modal {
-	onOpen() {
-		const { contentEl } = this;
-		contentEl.setText('Woah!');
-	}
+        this.addRibbonIcon(
+            "function-square",
+            "Open Basalt Formula Library",
+            () => {
+                this.openFormulaLibrary();
+            }
+        );
 
-	onClose() {
-		const { contentEl } = this;
-		contentEl.empty();
-	}
+        // ======================================
+        // FORMULA LIBRARY COMMAND
+        // ======================================
+
+        this.addCommand({
+            id: "open-formula-library",
+            name: "Open formula library",
+            callback: () => {
+                this.openFormulaLibrary();
+            }
+        });
+
+        // ======================================
+        // FORMULA INSERTION COMMAND
+        // ======================================
+
+        this.addCommand({
+            id: "insert-formula",
+            name: "Insert formula",
+            editorCallback: (editor: Editor) => {
+                this.openFormulaLibrary(editor);
+            }
+        });
+
+        // ======================================
+        // PRESET LIBRARY COMMAND
+        // ======================================
+
+        this.addCommand({
+            id: "open-preset-library",
+            name: "Browse formula presets",
+            callback: () => {
+                this.openPresetLibrary();
+            }
+        });
+
+        // ======================================
+        // SETTINGS
+        // ======================================
+
+        this.addSettingTab(
+            new SampleSettingTab(this.app, this)
+        );
+
+        console.log("Basalt loaded successfully.");
+    }
+
+    // ==========================================
+    // FORMULA LIBRARY
+    // ==========================================
+
+    /**
+     * Opens the Formula Library.
+     *
+     * An editor can optionally be supplied when
+     * opening the library from an insertion command.
+     */
+    private openFormulaLibrary(editor?: Editor): void {
+        new FormulaLibraryModal(
+            this.app,
+            this.manager,
+            editor,
+            this.presetManager
+        ).open();
+    }
+
+    // ==========================================
+    // PRESET LIBRARY
+    // ==========================================
+
+    /**
+     * Opens the built-in Preset Library.
+     */
+    private openPresetLibrary(): void {
+        new PresetLibraryModal(
+            this.app,
+            this.presetManager,
+            () => {
+                new Notice("Preset library updated.");
+            }
+        ).open();
+    }
+
+    // ==========================================
+    // DATA LOADING
+    // ==========================================
+
+    async loadSettings(): Promise<void> {
+        const savedData: unknown = await this.loadData();
+
+        const data = (
+            typeof savedData === "object" &&
+            savedData !== null &&
+            !Array.isArray(savedData)
+        )
+            ? savedData as Record<string, unknown>
+            : {};
+
+        const savedSettings = (
+            typeof data.settings === "object" &&
+            data.settings !== null &&
+            !Array.isArray(data.settings)
+        )
+            ? data.settings
+            : data;
+
+        this.settings = Object.assign(
+            {},
+            DEFAULT_SETTINGS,
+            savedSettings
+        );
+
+        const savedBasalt = (
+            typeof data.basalt === "object" &&
+            data.basalt !== null &&
+            !Array.isArray(data.basalt)
+        )
+            ? data.basalt as Record<string, unknown>
+            : {};
+
+        this.basaltData = {
+            ...DEFAULT_BASALT_DATA,
+
+            formulas: Array.isArray(savedBasalt.formulas)
+                ? savedBasalt.formulas as BasaltData["formulas"]
+                : [],
+
+            categories: Array.isArray(savedBasalt.categories)
+                ? savedBasalt.categories as BasaltData["categories"]
+                : [],
+
+            version: typeof savedBasalt.version === "number"
+                ? savedBasalt.version
+                : DEFAULT_BASALT_DATA.version
+        };
+    }
+
+    // ==========================================
+    // DATA SAVING
+    // ==========================================
+
+    async saveSettings(): Promise<void> {
+        await this.persistData();
+    }
+
+    /**
+     * Persists plugin settings and Basalt data.
+     */
+    async persistData(): Promise<void> {
+        const existing: unknown = await this.loadData();
+
+        const existingData = (
+            typeof existing === "object" &&
+            existing !== null &&
+            !Array.isArray(existing)
+        )
+            ? existing as Record<string, unknown>
+            : {};
+
+        await this.saveData({
+            ...existingData,
+            settings: this.settings,
+            basalt: this.basaltData
+        });
+    }
+
+    // ==========================================
+    // CLEANUP
+    // ==========================================
+
+    onunload(): void {
+        console.log("Basalt unloaded.");
+    }
 }
