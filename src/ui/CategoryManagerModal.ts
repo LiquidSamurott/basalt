@@ -20,6 +20,10 @@ export class CategoryManagerModal extends Modal {
         super(app);
     }
 
+    // --------------------------------------------------
+    // Modal initialization
+    // --------------------------------------------------
+
     onOpen(): void {
         this.contentEl.empty();
         this.titleEl.setText("Manage Categories");
@@ -28,6 +32,7 @@ export class CategoryManagerModal extends Modal {
             text: "Your Categories"
         });
 
+        // Create category
         new Setting(this.contentEl)
             .setName("Create category")
             .setDesc("Add a custom formula category.")
@@ -38,10 +43,29 @@ export class CategoryManagerModal extends Modal {
                     .onClick(() => this.openCategoryEditor())
             );
 
+        // Delete empty categories
+        new Setting(this.contentEl)
+            .setName("Delete all empty categories")
+            .setDesc(
+                "Remove all categories that contain no formulas. Categories containing formulas will be preserved."
+            )
+            .addButton(button =>
+                button
+                    .setButtonText("Delete empty categories")
+                    .setWarning()
+                    .onClick(() => {
+                        this.confirmDeleteAllEmptyCategories();
+                    })
+            );
+
         this.categoriesEl = this.contentEl.createDiv();
 
         this.renderCategories();
     }
+
+    // --------------------------------------------------
+    // Category rendering
+    // --------------------------------------------------
 
     private renderCategories(): void {
         this.categoriesEl.empty();
@@ -79,6 +103,7 @@ export class CategoryManagerModal extends Modal {
                 cls: "basalt-category-actions"
             });
 
+            // Edit button
             const editButton = actions.createEl("button", {
                 text: "Edit"
             });
@@ -87,6 +112,7 @@ export class CategoryManagerModal extends Modal {
                 this.openCategoryEditor(category);
             });
 
+            // Delete button
             const deleteButton = actions.createEl("button", {
                 text: "Delete"
             });
@@ -96,6 +122,10 @@ export class CategoryManagerModal extends Modal {
             });
         }
     }
+
+    // --------------------------------------------------
+    // Category editor
+    // --------------------------------------------------
 
     private openCategoryEditor(category?: Category): void {
         const modal = new Modal(this.app);
@@ -147,9 +177,11 @@ export class CategoryManagerModal extends Modal {
                                     category.id,
                                     input
                                 );
+
                                 new Notice("Category updated.");
                             } else {
                                 await this.manager.createCategory(input);
+
                                 new Notice("Category created.");
                             }
 
@@ -168,6 +200,10 @@ export class CategoryManagerModal extends Modal {
 
         modal.open();
     }
+
+    // --------------------------------------------------
+    // Single category deletion
+    // --------------------------------------------------
 
     private async deleteCategory(category: Category): Promise<void> {
         try {
@@ -194,6 +230,86 @@ export class CategoryManagerModal extends Modal {
             );
         }
     }
+
+    // --------------------------------------------------
+    // Confirm bulk deletion
+    // --------------------------------------------------
+
+    private confirmDeleteAllEmptyCategories(): void {
+        const modal = new Modal(this.app);
+
+        modal.titleEl.setText("Delete Empty Categories");
+
+        modal.contentEl.createEl("p", {
+            text: "Are you sure you want to delete all empty categories?"
+        });
+
+        modal.contentEl.createEl("p", {
+            text: "Categories containing formulas will be preserved. No formulas will be deleted."
+        });
+
+        new Setting(modal.contentEl)
+            .addButton(button =>
+                button
+                    .setButtonText("Cancel")
+                    .onClick(() => modal.close())
+            )
+            .addButton(button =>
+                button
+                    .setButtonText("Delete Empty Categories")
+                    .setWarning()
+                    .onClick(async () => {
+                        modal.close();
+                        await this.deleteAllEmptyCategories();
+                    })
+            );
+
+        modal.open();
+    }
+
+    // --------------------------------------------------
+    // Bulk deletion of empty categories
+    // --------------------------------------------------
+
+    private async deleteAllEmptyCategories(): Promise<void> {
+        const categories = this.manager.getAllCategories();
+
+        let deletedCount = 0;
+        let preservedCount = 0;
+
+        try {
+            for (const category of categories) {
+                const deleted = await this.manager.deleteCategory(
+                    category.id
+                );
+
+                if (deleted) {
+                    deletedCount++;
+                } else {
+                    preservedCount++;
+                }
+            }
+
+            new Notice(
+                `Deleted ${deletedCount} empty categor${deletedCount === 1 ? "y" : "ies"}. Preserved ${preservedCount} categor${preservedCount === 1 ? "y" : "ies"} containing formulas.`
+            );
+
+            this.renderCategories();
+            this.onChanged?.();
+        } catch (error) {
+            new Notice(
+                error instanceof Error
+                    ? error.message
+                    : "Could not delete empty categories."
+            );
+
+            this.renderCategories();
+        }
+    }
+
+    // --------------------------------------------------
+    // Modal cleanup
+    // --------------------------------------------------
 
     onClose(): void {
         this.contentEl.empty();

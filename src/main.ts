@@ -6,9 +6,9 @@ import {
 } from "obsidian";
 
 import {
+    BasaltSettings,
     DEFAULT_SETTINGS,
-    MyPluginSettings,
-    SampleSettingTab
+    BasaltSettingTab
 } from "./settings";
 
 import { FormulaStorage } from "./core/FormulaStorage";
@@ -23,28 +23,46 @@ import {
 import { FormulaLibraryModal } from "./ui/FormulaLibraryModal";
 import { PresetLibraryModal } from "./ui/PresetLibraryModal";
 
+import { ALL_PRESETS } from "./presets";
+import { IB_ALEVEL_EXPANSION_PRESETS } from "./presets/ibALevelExpansion";
+import { AP_PRESETS } from "./presets/apPresets";
+import { FormulaPreset } from "./presets/types";
+
+interface BasaltPluginData {
+    settings?: Partial<BasaltSettings>;
+    basalt?: BasaltData;
+    presetsInitialized?: boolean;
+    presetExpansionVersion?: number;
+    apPresetVersion?: number;
+}
+
 export default class BasaltPlugin extends Plugin {
-    settings!: MyPluginSettings;
+    settings: BasaltSettings = DEFAULT_SETTINGS;
 
-    storage!: FormulaStorage;
-    manager!: FormulaManager;
-    presetManager!: PresetManager;
+    private basaltData: BasaltData = {
+        ...DEFAULT_BASALT_DATA,
+        formulas: [],
+        categories: []
+    };
 
-    private basaltData: BasaltData = structuredClone(
-        DEFAULT_BASALT_DATA
-    );
+    private storage!: FormulaStorage;
+    private manager!: FormulaManager;
+    private presetManager!: PresetManager;
 
-    // ==========================================
-    // INITIALIZATION
-    // ==========================================
+    private presetsInitialized = false;
+    private presetExpansionVersion = 0;
+    private apPresetVersion = 0;
+
+    // --------------------------------------------------
+    // Plugin lifecycle
+    // --------------------------------------------------
 
     async onload(): Promise<void> {
         await this.loadSettings();
 
-        // Initialize formula storage.
         this.storage = new FormulaStorage(
             async () => this.basaltData,
-            async (data: BasaltData) => {
+            async (data) => {
                 this.basaltData = data;
                 await this.persistData();
             }
@@ -52,28 +70,14 @@ export default class BasaltPlugin extends Plugin {
 
         await this.storage.load();
 
-        // Initialize formula manager.
         this.manager = new FormulaManager(this.storage);
-
-        // Initialize preset manager.
         this.presetManager = new PresetManager(this.manager);
 
-        // ======================================
-        // RIBBON ICON
-        // ======================================
+        await this.installInitialPresets();
+        await this.installPresetExpansion();
+        await this.installAPPresets();
 
-        this.addRibbonIcon(
-            "function-square",
-            "Open Basalt Formula Library",
-            () => {
-                this.openFormulaLibrary();
-            }
-        );
-
-        // ======================================
-        // FORMULA LIBRARY COMMAND
-        // ======================================
-
+        // Commands
         this.addCommand({
             id: "open-formula-library",
             name: "Open formula library",
@@ -81,10 +85,6 @@ export default class BasaltPlugin extends Plugin {
                 this.openFormulaLibrary();
             }
         });
-
-        // ======================================
-        // FORMULA INSERTION COMMAND
-        // ======================================
 
         this.addCommand({
             id: "insert-formula",
@@ -94,39 +94,155 @@ export default class BasaltPlugin extends Plugin {
             }
         });
 
-        // ======================================
-        // PRESET LIBRARY COMMAND
-        // ======================================
-
         this.addCommand({
             id: "open-preset-library",
-            name: "Browse formula presets",
+            name: "Browse preset library",
             callback: () => {
                 this.openPresetLibrary();
             }
         });
 
-        // ======================================
-        // SETTINGS
-        // ======================================
+        // Ribbon icon
+        this.addRibbonIcon(
+            "sigma",
+            "Open Basalt formula library",
+            () => {
+                this.openFormulaLibrary();
+            }
+        );
 
+        // Settings tab
         this.addSettingTab(
-            new SampleSettingTab(this.app, this)
+            new BasaltSettingTab(this.app, this)
         );
 
         console.log("Basalt loaded successfully.");
     }
 
-    // ==========================================
-    // FORMULA LIBRARY
-    // ==========================================
+    onunload(): void {
+        console.log("Basalt unloaded.");
+    }
 
-    /**
-     * Opens the Formula Library.
-     *
-     * An editor can optionally be supplied when
-     * opening the library from an insertion command.
-     */
+    // --------------------------------------------------
+    // Initial preset installation
+    // --------------------------------------------------
+
+    private async installInitialPresets(): Promise<void> {
+        if (this.presetsInitialized) return;
+
+        const result = await this.installPresetCollection(
+            ALL_PRESETS
+        );
+
+        this.presetsInitialized = true;
+        await this.persistData();
+
+        console.log(
+            `Basalt: Initial presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
+        );
+    }
+
+    // --------------------------------------------------
+    // IB / A-Level preset expansion
+    // --------------------------------------------------
+
+    private async installPresetExpansion(): Promise<void> {
+        if (this.presetExpansionVersion >= 1) return;
+
+        const result = await this.installPresetCollection(
+            IB_ALEVEL_EXPANSION_PRESETS
+        );
+
+        this.presetExpansionVersion = 1;
+        await this.persistData();
+
+        console.log(
+            `Basalt: IB/A-Level presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
+        );
+    }
+
+    // --------------------------------------------------
+    // AP preset installation
+    // --------------------------------------------------
+
+    private async installAPPresets(): Promise<void> {
+        if (this.apPresetVersion >= 1) return;
+
+        const result = await this.installPresetCollection(
+            AP_PRESETS
+        );
+
+        this.apPresetVersion = 1;
+        await this.persistData();
+
+        console.log(
+            `Basalt: AP presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
+        );
+    }
+
+    // --------------------------------------------------
+    // Shared preset installation
+    // --------------------------------------------------
+
+    private async installPresetCollection(
+        presets: FormulaPreset[]
+    ): Promise<{ added: number; skipped: number }> {
+        let added = 0;
+        let skipped = 0;
+
+        for (const preset of presets) {
+            if (this.presetManager.isInstalled(preset)) {
+                skipped++;
+                continue;
+            }
+
+            try {
+                const wasAdded = await this.presetManager.addPreset(
+                    preset.id
+                );
+
+                if (wasAdded) {
+                    added++;
+                } else {
+                    skipped++;
+                }
+            } catch (error) {
+                if (this.isDuplicateError(error)) {
+                    skipped++;
+
+                    console.warn(
+                        `Basalt: Skipped duplicate preset "${preset.name}" in "${preset.categoryName}".`
+                    );
+
+                    continue;
+                }
+
+                throw error;
+            }
+        }
+
+        return { added, skipped };
+    }
+
+    // --------------------------------------------------
+    // Duplicate error handling
+    // --------------------------------------------------
+
+    private isDuplicateError(error: unknown): boolean {
+        const message =
+            error instanceof Error
+                ? error.message
+                : String(error);
+
+        return message
+            .toLowerCase()
+            .includes("already exists in this category");
+    }
+
+    // --------------------------------------------------
+    // Modal helpers
+    // --------------------------------------------------
+
     private openFormulaLibrary(editor?: Editor): void {
         new FormulaLibraryModal(
             this.app,
@@ -136,13 +252,6 @@ export default class BasaltPlugin extends Plugin {
         ).open();
     }
 
-    // ==========================================
-    // PRESET LIBRARY
-    // ==========================================
-
-    /**
-     * Opens the built-in Preset Library.
-     */
     private openPresetLibrary(): void {
         new PresetLibraryModal(
             this.app,
@@ -153,94 +262,151 @@ export default class BasaltPlugin extends Plugin {
         ).open();
     }
 
-    // ==========================================
-    // DATA LOADING
-    // ==========================================
+    // --------------------------------------------------
+    // Settings dashboard actions
+    // --------------------------------------------------
+
+    openFormulaLibraryFromSettings(): void {
+        this.openFormulaLibrary();
+    }
+
+    openPresetLibraryFromSettings(): void {
+        this.openPresetLibrary();
+    }
+
+    getSettingsOverview() {
+        const formulas = this.storage.getAllFormulas();
+        const categories = this.storage.getAllCategories();
+
+        const collections = [
+            {
+                name: "Original presets",
+                presets: ALL_PRESETS
+            },
+            {
+                name: "IB / A-Level expansion",
+                presets: IB_ALEVEL_EXPANSION_PRESETS
+            },
+            {
+                name: "AP presets",
+                presets: AP_PRESETS
+            }
+        ];
+
+        const allPresets = collections.flatMap(
+            collection => collection.presets
+        );
+
+        const categoryNames = new Map(
+            categories.map(category => [
+                category.id,
+                category.name
+            ])
+        );
+
+        const customFormulaCount = formulas.filter(formula => {
+            const categoryName = categoryNames.get(
+                formula.category
+            );
+
+            const matchesPreset = allPresets.some(preset =>
+                preset.name.toLowerCase() ===
+                    formula.name.toLowerCase() &&
+                preset.categoryName.toLowerCase() ===
+                    (categoryName ?? "").toLowerCase()
+            );
+
+            return !matchesPreset;
+        }).length;
+
+        return {
+            formulaCount: formulas.length,
+            categoryCount: categories.length,
+            customFormulaCount,
+
+            collections: collections.map(collection => {
+                const installedCount = collection.presets.filter(
+                    preset => this.presetManager.isInstalled(preset)
+                ).length;
+
+                return {
+                    name: collection.name,
+                    totalCount: collection.presets.length,
+                    installedCount
+                };
+            })
+        };
+    }
+
+    // --------------------------------------------------
+    // Formula wipe
+    // --------------------------------------------------
+
+    async wipeAllFormulas(): Promise<void> {
+        const deletedCount =
+            await this.storage.clearAllFormulas();
+
+        new Notice(
+            `Successfully deleted ${deletedCount} formula(s). Categories were preserved.`
+        );
+    }
+
+    // --------------------------------------------------
+    // Settings loading
+    // --------------------------------------------------
 
     async loadSettings(): Promise<void> {
-        const savedData: unknown = await this.loadData();
-
-        const data = (
-            typeof savedData === "object" &&
-            savedData !== null &&
-            !Array.isArray(savedData)
-        )
-            ? savedData as Record<string, unknown>
-            : {};
-
-        const savedSettings = (
-            typeof data.settings === "object" &&
-            data.settings !== null &&
-            !Array.isArray(data.settings)
-        )
-            ? data.settings
-            : data;
+        const data = (await this.loadData()) as
+            | BasaltPluginData
+            | null
+            | undefined;
 
         this.settings = Object.assign(
             {},
             DEFAULT_SETTINGS,
-            savedSettings
+            data?.settings ?? {}
         );
 
-        const savedBasalt = (
-            typeof data.basalt === "object" &&
-            data.basalt !== null &&
-            !Array.isArray(data.basalt)
-        )
-            ? data.basalt as Record<string, unknown>
-            : {};
-
-        this.basaltData = {
+        this.basaltData = data?.basalt ?? {
             ...DEFAULT_BASALT_DATA,
-
-            formulas: Array.isArray(savedBasalt.formulas)
-                ? savedBasalt.formulas as BasaltData["formulas"]
-                : [],
-
-            categories: Array.isArray(savedBasalt.categories)
-                ? savedBasalt.categories as BasaltData["categories"]
-                : [],
-
-            version: typeof savedBasalt.version === "number"
-                ? savedBasalt.version
-                : DEFAULT_BASALT_DATA.version
+            formulas: [],
+            categories: []
         };
+
+        this.presetsInitialized =
+            data?.presetsInitialized ?? false;
+
+        this.presetExpansionVersion =
+            data?.presetExpansionVersion ?? 0;
+
+        this.apPresetVersion =
+            data?.apPresetVersion ?? 0;
     }
 
-    // ==========================================
-    // DATA SAVING
-    // ==========================================
+    // --------------------------------------------------
+    // Settings persistence
+    // --------------------------------------------------
 
     async saveSettings(): Promise<void> {
         await this.persistData();
     }
 
-    /**
-     * Persists plugin settings and Basalt data.
-     */
-    async persistData(): Promise<void> {
-        const existing: unknown = await this.loadData();
+    private async persistData(): Promise<void> {
+        const existingData =
+            ((await this.loadData()) ?? {}) as Record<
+                string,
+                unknown
+            >;
 
-        const existingData = (
-            typeof existing === "object" &&
-            existing !== null &&
-            !Array.isArray(existing)
-        )
-            ? existing as Record<string, unknown>
-            : {};
-
-        await this.saveData({
+        const pluginData: BasaltPluginData = {
             ...existingData,
             settings: this.settings,
-            basalt: this.basaltData
-        });
-    }
+            basalt: this.basaltData,
+            presetsInitialized: this.presetsInitialized,
+            presetExpansionVersion: this.presetExpansionVersion,
+            apPresetVersion: this.apPresetVersion
+        };
 
-    // ==========================================
-    // CLEANUP
-    // ==========================================
-
-    onunload(): void {
-        console.log("Basalt unloaded.");
+        await this.saveData(pluginData);
     }
 }

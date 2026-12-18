@@ -4,8 +4,7 @@ import {
     Component,
     MarkdownRenderer,
     Modal,
-    Notice,
-    Setting
+    Notice
 } from "obsidian";
 
 import { FormulaPreset } from "../presets/types";
@@ -16,8 +15,14 @@ export class PresetLibraryModal extends Modal {
 
     private presetListEl!: HTMLElement;
     private detailEl!: HTMLElement;
+    private searchInput!: HTMLInputElement;
+    private categorySelect!: HTMLSelectElement;
+    private resultCountEl!: HTMLElement;
 
     private previewComponent?: Component;
+
+    private searchQuery = "";
+    private selectedCategory = "All";
 
     constructor(
         app: App,
@@ -31,40 +36,119 @@ export class PresetLibraryModal extends Modal {
         const { contentEl } = this;
 
         contentEl.empty();
+        this.modalEl.addClass("basalt-wide-modal");
         contentEl.addClass("basalt-preset-modal");
+
+        const presets = this.presetManager.getAllPresets();
+
+        this.selectedPreset = presets[0];
 
         // Header
         const header = contentEl.createDiv({
             cls: "basalt-preset-header"
         });
 
-        header.createEl("h2", {
-            text: "Preset Library"
+        const heading = header.createDiv({
+            cls: "basalt-preset-heading"
         });
 
-        header.createEl("p", {
-            text: "Browse and import built-in mathematical and scientific formulas."
+        heading.createEl("h2", {
+            text: "Preset Catalog"
         });
 
-        // Import all presets
-        new Setting(contentEl)
-            .setName("Import all presets")
-            .setDesc("Add every available preset to your personal formula library.")
-            .addButton(button =>
-                button
-                    .setButtonText("Import All")
-                    .setCta()
-                    .onClick(() => {
-                        void this.importAll();
-                    })
-            );
+        heading.createEl("p", {
+            text: "Explore mathematical and scientific formulas included with Basalt."
+        });
+
+        const headerActions = header.createDiv({
+            cls: "basalt-preset-header-actions"
+        });
+
+        const restoreButton = headerActions.createEl("button", {
+            text: "Restore Missing Presets",
+            cls: "basalt-preset-restore-button"
+        });
+
+        restoreButton.addEventListener("click", () => {
+            void this.restoreMissingPresets();
+        });
+
+        // Automatic installation notice
+        const info = contentEl.createDiv({
+            cls: "basalt-preset-info"
+        });
+
+        info.createSpan({
+            text: "✓"
+        });
+
+        info.createSpan({
+            text: "Built-in presets are included automatically in your formula library."
+        });
+
+        // Toolbar
+        const toolbar = contentEl.createDiv({
+            cls: "basalt-preset-toolbar"
+        });
+
+        this.searchInput = toolbar.createEl("input", {
+            type: "search",
+            placeholder: "Search formulas, descriptions, or tags...",
+            cls: "basalt-preset-search"
+        });
+
+        this.searchInput.addEventListener("input", () => {
+            this.searchQuery = this.searchInput.value.toLowerCase().trim();
+            this.renderPresetList();
+        });
+
+        this.categorySelect = toolbar.createEl("select", {
+            cls: "basalt-preset-category-filter"
+        });
+
+        this.categorySelect.createEl("option", {
+            text: "All Categories",
+            value: "All"
+        });
+
+        const categories = [
+            ...new Set(presets.map(preset => preset.categoryName))
+        ].sort();
+
+        for (const category of categories) {
+            this.categorySelect.createEl("option", {
+                text: category,
+                value: category
+            });
+        }
+
+        this.categorySelect.addEventListener("change", () => {
+            this.selectedCategory = this.categorySelect.value;
+            this.renderPresetList();
+        });
 
         // Main layout
         const mainContainer = contentEl.createDiv({
             cls: "basalt-preset-container"
         });
 
-        this.presetListEl = mainContainer.createDiv({
+        const listPanel = mainContainer.createDiv({
+            cls: "basalt-preset-list-panel"
+        });
+
+        const listHeader = listPanel.createDiv({
+            cls: "basalt-preset-list-header"
+        });
+
+        listHeader.createEl("h3", {
+            text: "Available Formulas"
+        });
+
+        this.resultCountEl = listHeader.createEl("span", {
+            cls: "basalt-preset-count"
+        });
+
+        this.presetListEl = listPanel.createDiv({
             cls: "basalt-preset-list"
         });
 
@@ -77,54 +161,115 @@ export class PresetLibraryModal extends Modal {
     }
 
     /**
-     * Displays all built-in presets.
+     * Returns presets matching the current search and category.
+     */
+    private getFilteredPresets(): FormulaPreset[] {
+        return this.presetManager.getAllPresets().filter(preset => {
+            const matchesCategory =
+                this.selectedCategory === "All" ||
+                preset.categoryName === this.selectedCategory;
+
+            const searchableText = [
+                preset.name,
+                preset.description,
+                preset.categoryName,
+                ...preset.tags
+            ].join(" ").toLowerCase();
+
+            const matchesSearch =
+                searchableText.includes(this.searchQuery);
+
+            return matchesCategory && matchesSearch;
+        });
+    }
+
+    /**
+     * Displays searchable preset cards.
      */
     private renderPresetList(): void {
         this.presetListEl.empty();
 
-        const presets = this.presetManager.getAllPresets();
+        const presets = this.getFilteredPresets();
+
+        this.resultCountEl.setText(`${presets.length} formulas`);
 
         if (presets.length === 0) {
             this.presetListEl.createEl("p", {
-                text: "No presets available."
+                text: "No formulas match your search.",
+                cls: "basalt-preset-empty"
             });
             return;
         }
 
         for (const preset of presets) {
+            const installed = this.presetManager.isInstalled(preset);
+
             const item = this.presetListEl.createDiv({
-                cls: "basalt-preset-item"
+                cls: "basalt-preset-card"
             });
+
+            item.setAttribute("tabindex", "0");
+            item.setAttribute("role", "button");
 
             if (this.selectedPreset?.id === preset.id) {
                 item.addClass("is-selected");
             }
 
-            item.createEl("strong", {
-                text: preset.name
+            const cardHeader = item.createDiv({
+                cls: "basalt-preset-card-header"
             });
 
-            item.createEl("small", {
-                text: `${preset.categoryName} · ${preset.description}`
+            cardHeader.createEl("strong", {
+                text: preset.name,
+                cls: "basalt-preset-card-name"
             });
 
-            if (this.presetManager.isInstalled(preset)) {
-                item.createEl("span", {
-                    text: "Installed",
+            if (installed) {
+                cardHeader.createSpan({
+                    text: "✓ Installed",
                     cls: "basalt-preset-installed"
+                });
+            } else {
+                cardHeader.createSpan({
+                    text: "Not installed",
+                    cls: "basalt-preset-not-installed"
                 });
             }
 
+            item.createEl("span", {
+                text: preset.categoryName,
+                cls: "basalt-preset-category"
+            });
+
+            item.createEl("p", {
+                text: preset.description,
+                cls: "basalt-preset-card-description"
+            });
+
             item.addEventListener("click", () => {
-                this.selectedPreset = preset;
-                this.renderPresetList();
-                this.renderDetails();
+                this.selectPreset(preset);
+            });
+
+            item.addEventListener("keydown", event => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    this.selectPreset(preset);
+                }
             });
         }
     }
 
     /**
-     * Displays the selected preset's information.
+     * Selects a preset and updates the detail panel.
+     */
+    private selectPreset(preset: FormulaPreset): void {
+        this.selectedPreset = preset;
+        this.renderPresetList();
+        this.renderDetails();
+    }
+
+    /**
+     * Displays information about the selected formula.
      */
     private renderDetails(): void {
         this.detailEl.empty();
@@ -134,46 +279,56 @@ export class PresetLibraryModal extends Modal {
 
         if (!this.selectedPreset) {
             this.detailEl.createEl("p", {
-                text: "Select a preset to view its details.",
-                cls: "basalt-empty-message"
+                text: "Select a formula to explore its details.",
+                cls: "basalt-preset-empty"
             });
-
             return;
         }
 
         const preset = this.selectedPreset;
+        const installed = this.presetManager.isInstalled(preset);
 
-        this.detailEl.createEl("h2", {
+        // Detail heading
+        const heading = this.detailEl.createDiv({
+            cls: "basalt-preset-detail-header"
+        });
+
+        heading.createEl("span", {
+            text: preset.categoryName,
+            cls: "basalt-preset-category"
+        });
+
+        heading.createEl("h2", {
             text: preset.name
         });
 
         this.detailEl.createEl("p", {
-            text: preset.description
-        });
-
-        this.detailEl.createEl("p", {
-            text: `Category: ${preset.categoryName}`
+            text: preset.description,
+            cls: "basalt-preset-detail-description"
         });
 
         // Tags
-        const tagsEl = this.detailEl.createDiv({
-            cls: "basalt-formula-tags"
-        });
-
-        for (const tag of preset.tags) {
-            tagsEl.createEl("span", {
-                text: tag,
-                cls: "basalt-formula-tag"
+        if (preset.tags.length > 0) {
+            const tagsEl = this.detailEl.createDiv({
+                cls: "basalt-preset-tags"
             });
+
+            for (const tag of preset.tags) {
+                tagsEl.createSpan({
+                    text: tag,
+                    cls: "basalt-formula-tag"
+                });
+            }
         }
 
-        // Preview
+        // Formula preview
         this.detailEl.createEl("h3", {
-            text: "Preview"
+            text: "Formula Preview",
+            cls: "basalt-preset-section-title"
         });
 
         const previewEl = this.detailEl.createDiv({
-            cls: "basalt-formula-preview"
+            cls: "basalt-preset-preview"
         });
 
         this.previewComponent = new Component();
@@ -187,46 +342,73 @@ export class PresetLibraryModal extends Modal {
             this.previewComponent
         );
 
-        // LaTeX
-        this.detailEl.createEl("h3", {
-            text: "LaTeX"
+        // LaTeX source
+        const latexHeader = this.detailEl.createDiv({
+            cls: "basalt-preset-latex-header"
         });
 
-        const latexEl = this.detailEl.createEl("pre");
+        latexHeader.createEl("h3", {
+            text: "LaTeX Source"
+        });
+
+        const copyButton = latexHeader.createEl("button", {
+            text: "Copy",
+            cls: "basalt-preset-copy-button"
+        });
+
+        copyButton.addEventListener("click", () => {
+            void navigator.clipboard.writeText(preset.latex)
+                .then(() => new Notice("LaTeX copied to clipboard."))
+                .catch(() => new Notice("Could not copy LaTeX."));
+        });
+
+        const latexEl = this.detailEl.createEl("pre", {
+            cls: "basalt-preset-latex"
+        });
 
         latexEl.createEl("code", {
             text: preset.latex
         });
 
-        // Import button
-        const actionsEl = this.detailEl.createDiv({
+        // Installation status
+        const status = this.detailEl.createDiv({
+            cls: installed
+                ? "basalt-preset-detail-status is-installed"
+                : "basalt-preset-detail-status is-missing"
+        });
+
+        status.setText(
+            installed
+                ? "✓ This formula is in your library."
+                : "This formula is not currently in your library."
+        );
+
+        // Actions
+        const actions = this.detailEl.createDiv({
             cls: "basalt-preset-actions"
         });
 
-        const installed = this.presetManager.isInstalled(preset);
+        const addButton = actions.createEl("button", {
+            text: installed ? "Already in My Library" : "Add to My Library",
+            cls: "basalt-preset-add-button"
+        });
 
-        new Setting(actionsEl)
-            .addButton(button =>
-                button
-                    .setButtonText(
-                        installed ? "Already Installed" : "Add to My Library"
-                    )
-                    .setCta()
-                    .setDisabled(installed)
-                    .onClick(() => {
-                        void this.importSelected();
-                    })
-            );
+        if (installed) {
+            addButton.disabled = true;
+        } else {
+            addButton.addClass("mod-cta");
+
+            addButton.addEventListener("click", () => {
+                void this.importSelected();
+            });
+        }
     }
 
     /**
-     * Imports the selected preset.
+     * Adds the selected preset to the user's library.
      */
     private async importSelected(): Promise<void> {
-        if (!this.selectedPreset) {
-            new Notice("Select a preset first.");
-            return;
-        }
+        if (!this.selectedPreset) return;
 
         try {
             const added = await this.presetManager.addPreset(
@@ -234,14 +416,13 @@ export class PresetLibraryModal extends Modal {
             );
 
             if (!added) {
-                new Notice("This preset is already installed.");
+                new Notice("This formula is already installed.");
+                this.renderPresetList();
                 this.renderDetails();
                 return;
             }
 
-            new Notice(
-                `${this.selectedPreset.name} added to your library.`
-            );
+            new Notice(`${this.selectedPreset.name} added to your library.`);
 
             this.onImported?.();
 
@@ -253,22 +434,22 @@ export class PresetLibraryModal extends Modal {
             new Notice(
                 error instanceof Error
                     ? error.message
-                    : "Could not import preset."
+                    : "Could not add formula."
             );
         }
     }
 
     /**
-     * Imports every available preset.
+     * Restores any missing built-in presets.
      */
-    private async importAll(): Promise<void> {
+    private async restoreMissingPresets(): Promise<void> {
         try {
             const count = await this.presetManager.addAllPresets();
 
             new Notice(
                 count > 0
-                    ? `${count} presets added to your library.`
-                    : "All presets are already installed."
+                    ? `${count} missing presets restored.`
+                    : "Your formula library is already up to date."
             );
 
             this.onImported?.();
@@ -276,12 +457,12 @@ export class PresetLibraryModal extends Modal {
             this.renderPresetList();
             this.renderDetails();
         } catch (error) {
-            console.error("Basalt bulk preset import error:", error);
+            console.error("Basalt preset restoration error:", error);
 
             new Notice(
                 error instanceof Error
                     ? error.message
-                    : "Could not import presets."
+                    : "Could not restore presets."
             );
         }
     }

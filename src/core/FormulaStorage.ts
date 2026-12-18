@@ -174,6 +174,16 @@ export class FormulaStorage {
         return true;
     }
 
+    async clearAllFormulas(): Promise<number> {
+    const deletedCount = this.data.formulas.length;
+
+    this.data.formulas = [];
+
+    await this.save();
+
+    return deletedCount;
+    }
+
     // ==========================================
     // SEARCH AND FILTERING
     // ==========================================

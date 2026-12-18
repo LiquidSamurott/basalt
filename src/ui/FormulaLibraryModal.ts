@@ -67,6 +67,7 @@ export class FormulaLibraryModal extends Modal {
 
         contentEl.empty();
         contentEl.addClass("basalt-library-modal");
+        this.modalEl.addClass("basalt-wide-modal");
 
         // Header
         const header = contentEl.createDiv({
