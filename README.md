@@ -1,108 +1,164 @@
-# Obsidian Sample Plugin
+# Basalt
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+**A formula library for Obsidian.**
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+Basalt is an Obsidian plugin that helps you organize, manage, and insert mathematical and scientific formulas directly into your notes.
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+Whether you're studying calculus, physics, chemistry, or other technical subjects, Basalt provides a centralized library for keeping your formulas organized and accessible.
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+## Features
 
-## First time developing plugins?
+### Formula library
+- Create, edit, and delete custom formulas.
+- Organize formulas into categories.
+- Add descriptions and tags to formulas.
+- Search your formula collection.
+- Insert formulas directly into your active note.
+- Choose between inline and block insertion modes.
 
-Quick starting guide for new plugin devs:
+### Built-in formula collections
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+Basalt includes formula presets covering several academic subjects and curricula.
 
-## Releasing new releases
+| Collection | Coverage |
+|---|---|
+| Original presets | Core mathematical and scientific formulas |
+| IB & A-Level expansion | Mathematics, physics, and chemistry |
+| AP presets | AP Calculus BC, AP Physics, and AP Chemistry |
 
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+Presets are installed into your formula library and can be managed alongside your own formulas.
 
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
+### Category management
+- Create custom categories.
+- Edit category names and descriptions.
+- Delete individual categories.
+- Delete all empty categories at once.
+- Preserve categories that still contain formulas.
 
-## Adding your plugin to the community plugin list
+### Library maintenance
+- View formula and category statistics.
+- View custom formula statistics.
+- Manage your formula library through the plugin settings.
+- Optionally enable the destructive formula-wipe feature.
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+## Getting started
 
-## How to use
+1. Install and enable Basalt in Obsidian.
+2. Open the Basalt formula library using the ribbon icon or command.
+3. Browse the available formulas or create your own.
+4. Select a formula to insert it into your active note.
+5. Choose inline or block display mode.
 
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+## Commands
 
-## Manually installing the plugin
+Basalt provides the following commands:
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+| Command ID | Description |
+|---|---|
+| `open-formula-library` | Open the formula library |
+| `insert-formula` | Insert a formula into the active note |
+| `open-preset-library` | Open the preset library |
 
-## Improve code quality with eslint
+You can access these through Obsidian's Command Palette.
 
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
+## Formula organization
 
-## Document your code with TSDoc
+Each formula contains the following information:
 
-- The sample code documents its classes, functions and settings with [TSDoc](https://tsdoc.org/) comments (`/** ... */`).
-- Your editor shows these comments when you hover over a name or pick it from autocomplete, the same way it shows the documentation in `obsidian.d.ts`.
-- You can document your own code the same way if you like. It is optional, and most helpful where a name alone does not explain what something does.
+| Field | Description |
+|---|---|
+| Name | Formula name |
+| Description | Explanation of the formula |
+| Category | Subject or topic classification |
+| Tags | Additional searchable keywords |
+| LaTeX | Mathematical expression |
 
-## Funding URL
+This structure makes it easier to maintain a reusable collection of formulas across different subjects.
 
-You can include funding URLs where people who use your plugin can financially support it.
+## Development
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+Basalt is built with TypeScript and the Obsidian plugin API.
 
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+### Requirements
+
+- Node.js
+- npm
+- Obsidian
+
+### Setup
+
+Clone the repository:
+
+```bash
+git clone <repository-url>
+cd basalt
 ```
 
-If you have multiple URLs, you can also do:
+Install dependencies:
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
+```bash
+npm install
 ```
 
-## API Documentation
+### Development build
 
-See https://docs.obsidian.md
+Run the development build:
 
-## Contributing to this sample plugin
+```bash
+npm run dev
+```
 
-Only collaborators can open pull requests in this repository. To propose a change:
+### Production build
 
-1. Fork the repository and commit the change on a branch in your fork.
-2. [Open an issue](https://github.com/obsidianmd/obsidian-sample-plugin/issues/new) that explains the change and why it is needed, and links your branch or commit.
-3. A maintainer reviews the proposal and, if it is accepted, lands the change.
+Build the plugin:
 
-If you created your plugin from this template, remove this section from your README.
+```bash
+npm run build
+```
+
+### Lint
+
+Check the codebase with ESLint:
+
+```bash
+npm run lint
+```
+
+## Project structure
+
+```text
+basalt/
+├── src/
+│   ├── core/
+│   │   ├── FormulaManager.ts
+│   │   └── FormulaStorage.ts
+│   ├── models/
+│   │   ├── BasaltData.ts
+│   │   ├── Category.ts
+│   │   └── Formula.ts
+│   ├── presets/
+│   │   ├── apPresets.ts
+│   │   ├── ibALevelExpansion.ts
+│   │   └── types.ts
+│   ├── ui/
+│   │   ├── CategoryManagerModal.ts
+│   │   ├── FormulaEditorModal.ts
+│   │   ├── FormulaLibraryModal.ts
+│   │   └── PresetLibraryModal.ts
+│   ├── main.ts
+│   └── settings.ts
+├── styles.css
+├── manifest.json
+├── package.json
+└── README.md
+```
+
+## Contributing
+
+Contributions, bug reports, and suggestions are welcome.
+
+If you encounter a problem or have an idea for improving Basalt, consider opening an issue or submitting a pull request.
+
+## License
+
+Add your project's chosen license here.
