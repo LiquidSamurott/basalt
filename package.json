@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-sample-plugin",
+	"name": "basalt",
 	"version": "1.0.0",
-	"description": "This is a sample plugin for Obsidian (https://obsidian.md)",
+	"description": "A simple formula storage system to get your formulas on the go.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {

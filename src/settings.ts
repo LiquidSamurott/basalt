@@ -10,7 +10,6 @@ import BasaltPlugin from "./main";
 
 export interface BasaltSettings {
     enableFormulaWipe: boolean;
-    mySetting?: string;
 }
 
 export const DEFAULT_SETTINGS: BasaltSettings = {
@@ -53,9 +52,9 @@ export class BasaltSettingTab extends PluginSettingTab {
             cls: "basalt-settings-header-info"
         });
 
-        info.createEl("h2", {
-            text: "Basalt"
-        });
+        new Setting(info)
+        .setName("Configurations")
+        .setHeading();
 
         info.createEl("p", {
             text: "Formula Library · Plugin Settings"
@@ -64,7 +63,7 @@ export class BasaltSettingTab extends PluginSettingTab {
 
     private renderGeneral(containerEl: HTMLElement): void {
         new Setting(containerEl)
-            .setName("General")
+            .setName("Overview")
             .setDesc("Basic plugin information and behavior.")
             .setHeading();
 
@@ -314,15 +313,11 @@ class FormulaWipeConfirmationModal extends Modal {
                             await this.onConfirm();
                             this.close();
                         } catch (error) {
-                            console.error(
-                                "Basalt formula wipe failed:",
-                                error
-                            );
-
                             new Notice(
-                                "Could not delete formulas. See console for details."
+                                error instanceof Error
+                                    ? `Could not delete formulas: ${error.message}`
+                                    : "Could not delete formulas."
                             );
-
                             button.setDisabled(false);
                         }
                     })

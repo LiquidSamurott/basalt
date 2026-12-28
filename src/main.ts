@@ -116,12 +116,8 @@ export default class BasaltPlugin extends Plugin {
             new BasaltSettingTab(this.app, this)
         );
 
-        console.log("Basalt loaded successfully.");
     }
 
-    onunload(): void {
-        console.log("Basalt unloaded.");
-    }
 
     // --------------------------------------------------
     // Initial preset installation
@@ -137,9 +133,6 @@ export default class BasaltPlugin extends Plugin {
         this.presetsInitialized = true;
         await this.persistData();
 
-        console.log(
-            `Basalt: Initial presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
-        );
     }
 
     // --------------------------------------------------
@@ -156,9 +149,6 @@ export default class BasaltPlugin extends Plugin {
         this.presetExpansionVersion = 1;
         await this.persistData();
 
-        console.log(
-            `Basalt: IB/A-Level presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
-        );
     }
 
     // --------------------------------------------------
@@ -174,10 +164,6 @@ export default class BasaltPlugin extends Plugin {
 
         this.apPresetVersion = 1;
         await this.persistData();
-
-        console.log(
-            `Basalt: AP presets processed. Added: ${result.added}, skipped: ${result.skipped}.`
-        );
     }
 
     // --------------------------------------------------
