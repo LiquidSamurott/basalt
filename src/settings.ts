@@ -1,3 +1,4 @@
+
 import {
     App,
     Modal,
@@ -24,6 +25,115 @@ export class BasaltSettingTab extends PluginSettingTab {
         this.plugin = plugin;
     }
 
+    /**
+     * Obsidian 1.13.0+
+     *
+     * Declarative settings API.
+     * On older versions, this method is simply never called.
+     */
+    getSettingDefinitions() {
+        return [
+            {
+                name: "Formula library",
+                desc: "Browse, edit, search, and insert formulas.",
+                render: (setting: Setting) => {
+                    setting.addButton((button) =>
+                        button
+                            .setButtonText("Open library")
+                            .setCta()
+                            .onClick(() => {
+                                this.plugin.openFormulaLibraryFromSettings();
+                            })
+                    );
+                }
+            },
+
+            {
+                type: "group",
+                heading: "Preset management",
+                items: [
+                    {
+                        name: "Installation status",
+                        desc: "Installation status of built-in formula collections.",
+                        render: (setting: Setting) => {
+                            this.renderPresetStatus(setting.controlEl);
+                        }
+                    },
+                    {
+                        name: "Browse presets",
+                        desc: "Browse built-in presets and import individual formulas.",
+                        render: (setting: Setting) => {
+                            setting.addButton((button) =>
+                                button
+                                    .setButtonText("Browse presets")
+                                    .onClick(() => {
+                                        this.plugin.openPresetLibraryFromSettings();
+                                    })
+                            );
+                        }
+                    }
+                ]
+            },
+
+            {
+                type: "group",
+                heading: "Library maintenance",
+                items: [
+                    {
+                        name: "Library statistics",
+                        desc: "Overview of your stored formulas and categories.",
+                        render: (setting: Setting) => {
+                            this.renderStatistics(setting.controlEl);
+                        }
+                    },
+                    {
+                        name: "Enable formula wipe",
+                        desc: "Show the option to permanently delete every formula in your library.",
+                        control: {
+                            type: "toggle",
+                            key: "enableFormulaWipe"
+                        }
+                    },
+                    {
+                        name: "Wipe all formulas",
+                        desc: "Permanently delete all formulas, including custom formulas and imported presets. Categories will be preserved.",
+                        visible: () => this.plugin.settings.enableFormulaWipe,
+                        render: (setting: Setting) => {
+                            setting.addButton((button) =>
+                                button
+                                    .setButtonText("Wipe formulas")
+                                    .setWarning()
+                                    .onClick(() => {
+                                        this.openWipeConfirmation();
+                                    })
+                            );
+                        }
+                    }
+                ]
+            },
+
+            {
+                type: "group",
+                heading: "About",
+                items: [
+                    {
+                        name: "Version information",
+                        desc: "Information about your current installation.",
+                        render: (setting: Setting) => {
+                            this.renderAbout(setting.controlEl);
+                        }
+                    }
+                ]
+            }
+        ];
+    }
+
+    /**
+     * Legacy settings interface.
+     *
+     * Used by Obsidian 1.5.0–1.12.x.
+     * Retained as a compatibility fallback.
+     */
     display(): void {
         const { containerEl } = this;
 
@@ -36,6 +146,10 @@ export class BasaltSettingTab extends PluginSettingTab {
         this.renderLibraryMaintenance(containerEl);
         this.renderAbout(containerEl);
     }
+
+    // --------------------------------------------------
+    // Shared rendering helpers
+    // --------------------------------------------------
 
     private renderHeader(containerEl: HTMLElement): void {
         const header = containerEl.createDiv({
@@ -53,8 +167,8 @@ export class BasaltSettingTab extends PluginSettingTab {
         });
 
         new Setting(info)
-        .setName("Configurations")
-        .setHeading();
+            .setName("Configurations")
+            .setHeading();
 
         info.createEl("p", {
             text: "Formula Library · Plugin Settings"
@@ -86,10 +200,27 @@ export class BasaltSettingTab extends PluginSettingTab {
         new Setting(containerEl)
             .setName("Preset management")
             .setDesc(
-                "View the installation status of Basalt's built-in formula collections."
+                "View the installation status of built-in formula collections."
             )
             .setHeading();
 
+        this.renderPresetStatus(containerEl);
+
+        new Setting(containerEl)
+            .setName("Browse presets")
+            .setDesc(
+                "Browse available built-in presets and import individual formulas."
+            )
+            .addButton((button) =>
+                button
+                    .setButtonText("Browse presets")
+                    .onClick(() => {
+                        this.plugin.openPresetLibraryFromSettings();
+                    })
+            );
+    }
+
+    private renderPresetStatus(containerEl: HTMLElement): void {
         const overview = this.plugin.getSettingsOverview();
 
         const statusContainer = containerEl.createDiv({
@@ -128,52 +259,15 @@ export class BasaltSettingTab extends PluginSettingTab {
                 status.addClass("is-empty");
             }
         }
-
-        new Setting(containerEl)
-            .setName("Browse presets")
-            .setDesc(
-                "Browse the available built-in presets and import individual formulas."
-            )
-            .addButton((button) =>
-                button
-                    .setButtonText("Browse presets")
-                    .onClick(() => {
-                        this.plugin.openPresetLibraryFromSettings();
-                    })
-            );
     }
 
     private renderLibraryMaintenance(containerEl: HTMLElement): void {
         new Setting(containerEl)
             .setName("Library maintenance")
-            .setDesc(
-                "Review your library and manage stored formulas."
-            )
+            .setDesc("Review your library and manage stored formulas.")
             .setHeading();
 
-        const overview = this.plugin.getSettingsOverview();
-
-        const statistics = containerEl.createDiv({
-            cls: "basalt-statistics-grid"
-        });
-
-        this.addStatistic(
-            statistics,
-            "Formulas",
-            overview.formulaCount.toString()
-        );
-
-        this.addStatistic(
-            statistics,
-            "Categories",
-            overview.categoryCount.toString()
-        );
-
-        this.addStatistic(
-            statistics,
-            "Custom formulas",
-            overview.customFormulaCount.toString()
-        );
+        this.renderStatistics(containerEl);
 
         new Setting(containerEl)
             .setName("Enable formula wipe")
@@ -201,16 +295,36 @@ export class BasaltSettingTab extends PluginSettingTab {
                         .setButtonText("Wipe formulas")
                         .setWarning()
                         .onClick(() => {
-                            new FormulaWipeConfirmationModal(
-                                this.app,
-                                async () => {
-                                    await this.plugin.wipeAllFormulas();
-                                    this.display();
-                                }
-                            ).open();
+                            this.openWipeConfirmation();
                         })
                 );
         }
+    }
+
+    private renderStatistics(containerEl: HTMLElement): void {
+        const overview = this.plugin.getSettingsOverview();
+
+        const statistics = containerEl.createDiv({
+            cls: "basalt-statistics-grid"
+        });
+
+        this.addStatistic(
+            statistics,
+            "Formulas",
+            overview.formulaCount.toString()
+        );
+
+        this.addStatistic(
+            statistics,
+            "Categories",
+            overview.categoryCount.toString()
+        );
+
+        this.addStatistic(
+            statistics,
+            "Custom formulas",
+            overview.customFormulaCount.toString()
+        );
     }
 
     private addStatistic(
@@ -234,7 +348,7 @@ export class BasaltSettingTab extends PluginSettingTab {
     private renderAbout(containerEl: HTMLElement): void {
         new Setting(containerEl)
             .setName("About")
-            .setDesc("Information about your Basalt installation.")
+            .setDesc("Information about your installation.")
             .setHeading();
 
         const about = containerEl.createDiv({
@@ -267,7 +381,37 @@ export class BasaltSettingTab extends PluginSettingTab {
             text: "Basalt Formula Library"
         });
     }
+
+    // --------------------------------------------------
+    // Shared actions
+    // --------------------------------------------------
+
+    private openWipeConfirmation(): void {
+        new FormulaWipeConfirmationModal(
+            this.app,
+            async () => {
+                await this.plugin.wipeAllFormulas();
+
+                // Refresh the settings interface.
+                this.display();
+            }
+        ).open();
+    }
+
+    /**
+     * Detects the declarative settings API without directly
+     * depending on it on older application versions.
+     */
+    private supportsDeclarativeSettings(): boolean {
+        return typeof (this as unknown as {
+            update?: () => void;
+        }).update === "function";
+    }
 }
+
+// --------------------------------------------------
+// Formula wipe confirmation modal
+// --------------------------------------------------
 
 class FormulaWipeConfirmationModal extends Modal {
     private readonly onConfirm: () => Promise<void>;
@@ -318,6 +462,7 @@ class FormulaWipeConfirmationModal extends Modal {
                                     ? `Could not delete formulas: ${error.message}`
                                     : "Could not delete formulas."
                             );
+
                             button.setDisabled(false);
                         }
                     })

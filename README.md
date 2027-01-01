@@ -161,4 +161,4 @@ If you encounter a problem or have an idea for improving Basalt, consider openin
 
 ## License
 
-Add your project's chosen license here.
+Uses the 0BSD License.
