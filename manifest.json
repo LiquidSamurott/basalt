@@ -1,7 +1,7 @@
 {
     "id": "basalt",
     "name": "Basalt",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "minAppVersion": "1.5.0",
     "description": "A comprehensive formula library for mathematics, physics, and chemistry, featuring customizable categories, built-in presets, and LaTeX insertion.",
     "author": "LiquidSamurott",
